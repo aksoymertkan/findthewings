@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tetris Blokları - QR ile Animasyon</title>
+  <style>
+    html,body{height:100%;margin:0;background:#0b1020;position:relative;}
+    #tetrisCanvas, #qrCanvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+    #qrCanvas{opacity:0;transition: opacity 0.5s ease; z-index:10;}
+    #qrText{
+      position:absolute;
+      color:black;
+      font-family:Arial, sans-serif;
+      font-size:24px;
+      text-align:center;
+      width:100%;
+      top:50%;
+      transform:translateY(calc(50% + 180px));
+      opacity:0;
+      transition: opacity 0.5s ease;
+      z-index:11;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="tetrisCanvas"></canvas>
+  <canvas id="qrCanvas"></canvas>
+  <div id="qrText">İkonik oyun da artık kanatlandırııır 🪽</div>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+  <script>
+    const tCanvas = document.getElementById('tetrisCanvas');
+    const tCtx = tCanvas.getContext('2d');
+    const qrCanvas = document.getElementById('qrCanvas');
+    const qrText = document.getElementById('qrText');
+
+    const pieces = [
+      {m:[[1,1,1,1]], id:1},
+      {m:[[2,2],[2,2]], id:2},
+      {m:[[0,3,0],[3,3,3]], id:3},
+      {m:[[0,4,4],[4,4,0]], id:4},
+      {m:[[5,5,0],[0,5,5]], id:5},
+      {m:[[6,0,0],[6,6,6]], id:6},
+      {m:[[0,0,7],[7,7,7]], id:7}
+    ];
+    const colors = {1:'#58d0ff',2:'#ffd166',3:'#b393ff',4:'#7ef6a8',5:'#ff7b7b',6:'#ffb86b',7:'#9ad0ff'};
+
+    let cols, rows, cellSize;
+    let board = [];
+
+    function resizeCanvas(){
+      const minCell = 30;
+      cellSize = minCell;
+      cols = Math.floor(window.innerWidth / cellSize);
+      rows = Math.floor(window.innerHeight / cellSize);
+      tCanvas.width = qrCanvas.width = window.innerWidth;
+      tCanvas.height = qrCanvas.height = window.innerHeight;
+      resetBoard();
+    }
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      drawBoard();
+    });
+
+    function resetBoard(){
+      board = Array.from({length: rows}, ()=>Array(cols).fill(0));
+    }
+
+    function canPlace(piece, x, y){
+      for(let r=0;r<piece.m.length;r++){
+        for(let c=0;c<piece.m[r].length;c++){
+          if(piece.m[r][c]){
+            if(y+r < 0 || y+r >= rows || x+c < 0 || x+c >= cols) return false;
+            if(board[y+r][x+c] !== 0) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function placePiece(piece, x, y){
+      for(let r=0;r<piece.m.length;r++){
+        for(let c=0;c<piece.m[r].length;c++){
+          if(piece.m[r][c] && y+r >=0 && y+r < rows && x+c >=0 && x+c < cols) board[y+r][x+c] = piece.id;
+        }
+      }
+    }
+
+    function drawBoard(){
+      tCtx.clearRect(0,0,tCanvas.width,tCanvas.height);
+      for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+          const v = board[r][c];
+          if(v) drawCell(c,r,colors[v]);
+        }
+      }
+    }
+
+    function drawCell(x,y,color){
+      const px = x*cellSize, py = y*cellSize;
+      tCtx.fillStyle = color;
+      tCtx.fillRect(px+1,py+1,cellSize-2,cellSize-2);
+      tCtx.fillStyle = 'rgba(255,255,255,0.12)';
+      tCtx.fillRect(px+2,py+2,cellSize/2,cellSize/4);
+      tCtx.strokeStyle = 'rgba(0,0,0,0.25)';
+      tCtx.strokeRect(px+1,py+1,cellSize-2,cellSize-2);
+    }
+
+    async function fillBoard(){
+      for(let y=rows-1; y>=0; y--){
+        let x = 0;
+        while(x < cols){
+          let remaining = cols - x;
+          let options = pieces.filter(p => p.m[0].length <= remaining);
+          if(options.length === 0) break;
+
+          let piece = options[Math.floor(Math.random()*options.length)];
+          while(!canPlace(piece, x, y - piece.m.length +1) && options.length >1){
+            options = options.filter(p => p!==piece);
+            piece = options[Math.floor(Math.random()*options.length)];
+          }
+
+          const w = piece.m[0].length;
+          const h = piece.m.length;
+
+          for(let dropY=-h; dropY<=y - h +1; dropY++){
+            drawBoard();
+            for(let r=0;r<h;r++){
+              for(let c=0;c<w;c++){
+                if(piece.m[r][c] && dropY+r >=0) drawCell(x+c, dropY+r, colors[piece.id]);
+              }
+            }
+            await new Promise(res=>setTimeout(res,2));
+          }
+
+          placePiece(piece, x, y - h +1);
+          x += w;
+        }
+      }
+      showQRCode();
+    }
+
+    function showQRCode(){
+      const size = Math.min(window.innerWidth, window.innerHeight) / 3;
+      const qrX = (window.innerWidth - size)/2;
+      const qrY = (window.innerHeight - size)/2;
+
+      QRCode.toCanvas(qrCanvas, 'https://www.redbull.com/tr-tr/events/red-bull-tetris-turkiye', {
+        width: size,
+        color: { dark: '#000000', light: '#ffffff' },
+        margin:1
+      }, function (error) {
+        if (error) console.error(error);
+        else {
+          qrCanvas.style.left = qrX + 'px';
+          qrCanvas.style.top = qrY + 'px';
+          qrCanvas.style.opacity = 1;
+          qrText.style.opacity = 1;
+        }
+      });
+    }
+
+    function init(){
+      resizeCanvas();
+      resetBoard();
+      drawBoard();
+      fillBoard();
+    }
+
+    init();
+  </script>
+</body>
+</html>
